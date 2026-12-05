@@ -1,7 +1,9 @@
+import json
 import threading
-import uuid
 import time
-from typing import Any, Dict, List, Optional
+import uuid
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, List, Optional
 
 from backend.app.services import db
 
@@ -36,6 +38,30 @@ JOB_TTL_SECONDS = 30 * 60
 MAX_LIVE_JOBS = 100
 FINISHED_STATUSES = ("completed", "failed", "cancelled")
 _FINISHED = FINISHED_STATUSES
+
+# Synchronous audits (POST /audit, /audit/upload) don't create a job, but
+# they use the same LLM and CPU, so they count toward MAX_CONCURRENT_AUDITS.
+_sync_audits_running = 0
+
+
+@contextmanager
+def track_sync_audit() -> Iterator[None]:
+    """Count a synchronous audit as running for as long as the block lasts."""
+    global _sync_audits_running
+    with _lock:
+        _sync_audits_running += 1
+    try:
+        yield
+    finally:
+        with _lock:
+            _sync_audits_running -= 1
+
+
+def running_audit_count() -> int:
+    """Audits in progress: live background jobs plus synchronous audits."""
+    with _lock:
+        jobs_running = sum(1 for job in jobs.values() if job["status"] in ("pending", "running"))
+        return jobs_running + _sync_audits_running
 
 
 def create_job(input_identifier: str = "Unknown Input", input_type: str = "unknown") -> str:
@@ -105,7 +131,6 @@ def finalize_job(
         report = r.get("final_report")
         if not report:
             continue
-        import json
         try:
             data = json.loads(report)
         except (json.JSONDecodeError, TypeError):

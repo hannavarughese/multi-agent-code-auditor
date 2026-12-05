@@ -53,6 +53,42 @@ class ManagerAgent:
             chunks.append(current)
         return chunks
 
+    @staticmethod
+    def _top_level_pieces(code: str) -> List[str]:
+        """Split Python source at top-level statement boundaries.
+
+        Every line of the file lands in exactly one piece, so module-level
+        code (constants, ``if __name__ == "__main__":`` blocks, app setup)
+        and decorators are analyzed too, not only function and class bodies.
+        Each piece starts at a statement's first decorator; comments between
+        two statements stay with the one before them.
+
+        Returns an empty list if the code isn't valid Python.
+        """
+        try:
+            tree = ast.parse(code)
+        except (SyntaxError, ValueError):
+            return []
+        if not tree.body:
+            return []
+
+        lines = code.splitlines()
+        starts = []
+        for node in tree.body:
+            decorators = getattr(node, "decorator_list", None) or []
+            starts.append(min([node.lineno] + [d.lineno for d in decorators]))
+        # The first piece also takes anything before the first statement
+        # (shebang, license header, comments).
+        starts[0] = 1
+
+        pieces = []
+        for index, start in enumerate(starts):
+            end = starts[index + 1] - 1 if index + 1 < len(starts) else len(lines)
+            piece = "\n".join(lines[start - 1 : end]).strip("\n")
+            if piece.strip():
+                pieces.append(piece)
+        return pieces
+
     def split_code(self, code: str) -> List[str]:
         return self.split_code_with_stats(code)[0]
 
@@ -60,26 +96,16 @@ class ManagerAgent:
         """
         Splits code into LLM-sized chunks.
 
-        Small inputs stay whole (one call per agent). Python is split along
-        function/class boundaries; other languages (or unparsable Python) are
-        split on line boundaries. Neighbouring small pieces are packed
+        Small inputs stay whole (one call per agent). Python is split at
+        top-level statement boundaries (the whole file, not only functions
+        and classes); other languages (or unparsable Python) are split on
+        line boundaries. Neighbouring small pieces are packed
         together to minimize the number of sequential LLM calls.
         """
         if len(code) <= self.CHUNK_CHARS:
             return [code], 1
 
-        pieces: List[str] = []
-        try:
-            tree = ast.parse(code)
-            lines = code.splitlines()
-            for node in tree.body:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    pieces.append("\n".join(lines[node.lineno - 1 : node.end_lineno]))
-        except SyntaxError:
-            pass
-
-        if not pieces:
-            pieces = [code]
+        pieces = self._top_level_pieces(code) or [code]
 
         chunks = self._pack(pieces, self.CHUNK_CHARS)
         total = len(chunks)

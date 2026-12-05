@@ -76,11 +76,11 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $v = (Select-String -Path desktop/app.py -Pattern '^APP_VERSION = "([^"]+)"').Matches[0].Groups[1].Value
-          if (-not $v) { throw "APP_VERSION not found in desktop/app.py" }
+          $v = (Select-String -Path src/version.py -Pattern '^__version__ = "([^"]+)"').Matches[0].Groups[1].Value
+          if (-not $v) { throw "__version__ not found in src/version.py" }
           # A release tag must match the version the app reports.
           if ($env:GITHUB_REF -like "refs/tags/v*" -and $env:GITHUB_REF_NAME -ne "v$v") {
-            throw "Tag $env:GITHUB_REF_NAME doesn't match APP_VERSION $v in desktop/app.py"
+            throw "Tag $env:GITHUB_REF_NAME doesn't match __version__ $v in src/version.py"
           }
           "value=$v" >> $env:GITHUB_OUTPUT
 

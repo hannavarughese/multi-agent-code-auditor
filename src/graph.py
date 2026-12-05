@@ -40,10 +40,26 @@ def _get_memory() -> AuditMemory:
     return memory
 
 
+ANALYSIS_CATEGORIES = {"security", "performance", "quality"}
+
+
+def _is_quick(state: AuditorState) -> bool:
+    return (state.get("depth") or "full") == "quick"
+
+
 def _requested_categories(state: AuditorState) -> set[str]:
-    """Finding categories this audit covers (Quick = security only)."""
+    """AI agents the execution plan asks for (may be fewer than the user's
+    depth implies, e.g. only Security for a very small file)."""
     plan = state.get("execution_plan") or {}
     return set(plan.get("agents", [])) & ENABLED_AGENTS
+
+
+def _report_categories(state: AuditorState) -> set[str]:
+    """Finding categories the report covers, from the depth the user chose:
+    Quick = security only, Full = everything. Deliberately not the planned
+    AI agents: skipping an agent to save time must not also throw away the
+    static-analysis findings for its category."""
+    return {"security"} if _is_quick(state) else set(ANALYSIS_CATEGORIES)
 
 
 def _ai_enabled(state: AuditorState) -> bool:
@@ -99,14 +115,14 @@ def manager_node(state: AuditorState):
 def static_node(state: AuditorState):
     """Run bandit/ruff/semgrep once over the whole file before the LLM agents.
 
-    Only findings in the requested categories are kept, so a Quick
+    Only findings in the categories the user asked for are kept, so a Quick
     (security-only) scan doesn't report quality/performance lint. This
     doesn't depend on the AI being on: tools-only audits use it too.
     """
-    planned = _requested_categories(state)
+    categories = _report_categories(state)
     findings = [
         f for f in run_static_analysis(state.get("original_code", ""), state.get("file_path") or "input.py")
-        if f.get("agent") in planned
+        if f.get("agent") in categories
     ]
     if findings:
         tools = sorted({f["source"] for f in findings})
@@ -178,10 +194,16 @@ def finalize_node(state: AuditorState):
             "static analysis (bandit, ruff, semgrep). Turn AI on in Settings for a deeper review."
         )
         found_by = "static analysis"
-    else:
+    elif _is_quick(state):
         executive = (
             "Quick security scan - only the Security Agent ran. "
             "Run a Full scan for performance and quality analysis too."
+        )
+        found_by = "the Security Agent and static analysis"
+    else:
+        executive = (
+            "Small input: only the Security Agent reviewed it with AI; static analysis "
+            "checked security, performance and quality."
         )
         found_by = "the Security Agent and static analysis"
     if all_findings:

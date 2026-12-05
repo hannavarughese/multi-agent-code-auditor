@@ -27,9 +27,10 @@ if not getattr(sys, "frozen", False):
     # Running from source: make the repo's packages (backend, src) importable.
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.version import __version__ as APP_VERSION  # noqa: E402  (needs the path above)
+
 APP_NAME = "MultiAgentAuditor"
 APP_TITLE = "Multi-Agent Code Auditor"
-APP_VERSION = "0.8.0"
 FROZEN = getattr(sys, "frozen", False)
 
 

@@ -117,7 +117,7 @@ iscc desktop\installer.iss /DAppVersion=0.8.0
 
 The icon is drawn in code (`desktop/make_icon.py`, Pillow) and shared by the app, the installer and the web UI.
 
-You can also run it from source without packaging: `python desktop/app.py` (after `npm run build:desktop`). The `Desktop app` GitHub Actions workflow builds it, smoke-tests the packaged app, builds the installer and tests a full install → run → uninstall on every relevant push. Pushing a version tag that matches `APP_VERSION` in `desktop/app.py` (e.g. `v0.8.0`) publishes a release with both downloads.
+You can also run it from source without packaging: `python desktop/app.py` (after `npm run build:desktop`). The `Desktop app` GitHub Actions workflow builds it, smoke-tests the packaged app, builds the installer and tests a full install → run → uninstall on every relevant push. Pushing a version tag that matches `__version__` in `src/version.py` (e.g. `v0.8.0`) publishes a release with both downloads.
 
 ---
 
