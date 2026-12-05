@@ -56,7 +56,7 @@ def enforce_audit_limits(request: Request) -> None:
     cap on audits running at once, so no one can flood the server."""
     if not audit_limiter.allow(client_key(request)):
         raise HTTPException(status_code=429, detail="Too many audits started; wait a minute and try again.")
-    running = sum(1 for job in list(job_store.jobs.values()) if job["status"] in ("pending", "running"))
+    running = job_store.running_audit_count()
     if running >= Config.MAX_CONCURRENT_AUDITS:
         raise HTTPException(
             status_code=429,

@@ -4,6 +4,7 @@ import logging
 from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from backend.app.routers.auth import enforce_audit_limits
@@ -20,7 +21,7 @@ from backend.app.services.input_processor import (
     process_pasted_code,
     process_uploaded_files,
 )
-from backend.app.services.job_store import create_job, get_job, request_cancel
+from backend.app.services.job_store import create_job, get_job, request_cancel, track_sync_audit
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["audit"])
@@ -104,11 +105,16 @@ def _resolve_code_files(request: AuditRequest) -> List[CodeFile]:
 def audit_code(request: AuditRequest) -> AuditResultResponse:
     """Run a full audit synchronously (fallback; the UI uses /audit/stream)."""
     logger.info("Received sync audit request — input_type: %s", request.input_type)
-    return run_audit_on_files(cap_file_count(_resolve_code_files(request)))
+    with track_sync_audit():
+        return run_audit_on_files(cap_file_count(_resolve_code_files(request)))
 
 
 @router.post("/audit/upload", response_model=AuditResultResponse, dependencies=[Depends(enforce_audit_limits)])
 async def audit_upload(files: List[UploadFile] = File(...)) -> AuditResultResponse:
     """Run a full audit of uploaded files synchronously."""
     logger.info("Received upload audit request — %d file(s)", len(files))
-    return run_audit_on_files(cap_file_count(await process_uploaded_files(files)))
+    code_files = cap_file_count(await process_uploaded_files(files))
+    with track_sync_audit():
+        # The audit blocks for minutes; run it in a worker thread so it
+        # doesn't freeze the event loop (and every other request with it).
+        return await run_in_threadpool(run_audit_on_files, code_files)
