@@ -8,6 +8,8 @@ CI tools read it, so findings show up next to the code they refer to.
 import re
 from typing import Any, Dict, Iterable, List, Optional
 
+from .version import __version__
+
 TOOL_NAME = "multi-agent-code-auditor"
 TOOL_URI = "https://github.com/urumb/multi-agent-code-auditor"
 SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -33,7 +35,7 @@ def rule_id(finding: Dict[str, Any]) -> str:
     return f"ai/{finding.get('agent') or 'general'}/{_slug(str(finding.get('issue', '')))}"
 
 
-def to_sarif(files: Iterable[Dict[str, Any]], tool_version: str = "0.6.0") -> Dict[str, Any]:
+def to_sarif(files: Iterable[Dict[str, Any]], tool_version: str = __version__) -> Dict[str, Any]:
     """Build a SARIF log from ``[{"file_path": str, "findings": [...]}, ...]``.
 
     Findings use the schema from src/findings.py (severity, issue,

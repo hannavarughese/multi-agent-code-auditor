@@ -14,6 +14,7 @@ from backend.app.routers import audit, auth, history, settings
 from backend.app.services import db
 from src import llm
 from src.config import Config
+from src.version import __version__
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,7 +36,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="Multi-Agent Code Auditor",
     description="Local multi-agent code auditing with static analysis and Ollama.",
-    version="0.6.0",
+    version=__version__,
 )
 
 # Login check (a no-op unless AUTH_ENABLED=true). Registered before CORS so
